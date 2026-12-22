@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reaksiya O'yini</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      background: #1e293b;
+    }
+    .btn {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .back { background: #334155; color: #fff; text-decoration: none; }
+    .withdraw { background: #16a34a; color: #fff; }
+    .pad {
+      flex: 1;
+      margin: 16px;
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 20px;
+      user-select: none;
+      background: #1e293b;
+      border: 2px solid #334155;
+    }
+    .wait { background: #7f1d1d; border-color: #ef4444; }
+    .go { background: #14532d; border-color: #22c55e; }
+    .score { font-size: 20px; margin-bottom: 10px; }
+    .msg { font-size: 24px; font-weight: 700; }
+    .modal-bg {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+    .modal {
+      background: #1e293b;
+      border-radius: 16px;
+      padding: 20px;
+      width: 100%;
+      max-width: 340px;
+      text-align: center;
+    }
+    .sub { color: #cbd5e1; font-size: 14px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <a class="btn back" href="./index.html">← Menyu</a>
+    <div>Ball: <span id="score">0</span></div>
+    <button class="btn withdraw" id="openWithdraw">Pul yechish</button>
+  </div>
+
+  <div class="pad" id="pad">
+    <div class="score">Eng yaxshi vaqt: <span id="best">-</span> ms</div>
+    <div class="msg" id="msg">Boshlash uchun bosing</div>
+  </div>
+
+  <div class="modal-bg" id="modalBg">
+    <div class="modal">
+      <h3>Pul yechish</h3>
+      <p>To'plangan ball: <strong id="modalScore">0</strong></p>
+      <p class="sub">Maksimal miqdor pul yechish 550 uzs</p>
+      <button class="btn back" id="closeModal">Yopish</button>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    const pad = document.getElementById("pad");
+    const msg = document.getElementById("msg");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+    const modalBg = document.getElementById("modalBg");
+    const modalScore = document.getElementById("modalScore");
+
+    let state = "idle"; // idle | wait | go
+    let timer = null;
+    let startTime = 0;
+    let score = Number(localStorage.getItem("reaction_score") || 0);
+    let best = localStorage.getItem("reaction_best");
+
+    scoreEl.textContent = score;
+    if (best) bestEl.textContent = best;
+
+    pad.addEventListener("click", () => {
+      if (state === "idle" || state === "done") {
+        state = "wait";
+        pad.className = "pad wait";
+        msg.textContent = "Yashil rangni kuting...";
+        const delay = 1000 + Math.random() * 2500;
+        timer = setTimeout(() => {
+          state = "go";
+          pad.className = "pad go";
+          msg.textContent = "HOZIR BOSING!";
+          startTime = performance.now();
+        }, delay);
+      } else if (state === "wait") {
+        clearTimeout(timer);
+        state = "idle";
+        pad.className = "pad";
+        msg.textContent = "Erta bosdingiz! Yana bosing";
+      } else if (state === "go") {
+        const ms = Math.round(performance.now() - startTime);
+        state = "done";
+        pad.className = "pad";
+        msg.textContent = ms + " ms — Yana urinish uchun bosing";
+        if (!best || ms < Number(best)) {
+          best = ms;
+          localStorage.setItem("reaction_best", best);
+          bestEl.textContent = best;
+        }
+        const earned = ms < 250 ? 10 : ms < 400 ? 5 : 2;
+        score += earned;
+        localStorage.setItem("reaction_score", score);
+        scoreEl.textContent = score;
+      }
+    });
+
+    document.getElementById("openWithdraw").addEventListener("click", () => {
+      modalScore.textContent = score;
+      modalBg.style.display = "flex";
+    });
+    document.getElementById("closeModal").addEventListener("click", () => {
+      modalBg.style.display = "none";
+    });
+  </script>
+</body>
+</html>
