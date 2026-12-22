@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Poyga Mashinalari</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; touch-action: manipulation; }
+    body {
+      background: #10131a;
+      color: #fff;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    .hud {
+      width: 360px;
+      max-width: 96vw;
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: #1b2130;
+      border-radius: 10px 10px 0 0;
+      font-weight: 700;
+      font-size: 15px;
+    }
+    canvas {
+      width: 360px;
+      max-width: 96vw;
+      height: 540px;
+      background: #232836;
+      border-radius: 0 0 10px 10px;
+      display: block;
+    }
+    .controls {
+      margin-top: 10px;
+      display: flex;
+      gap: 10px;
+      width: 360px;
+      max-width: 96vw;
+    }
+    button {
+      flex: 1;
+      padding: 12px;
+      border: 0;
+      border-radius: 10px;
+      font-size: 16px;
+      font-weight: 700;
+      background: #2b7cff;
+      color: #fff;
+      cursor: pointer;
+    }
+    button:active { transform: scale(0.98); }
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .card {
+      background: #1b2130;
+      padding: 22px;
+      border-radius: 14px;
+      text-align: center;
+      max-width: 320px;
+      width: 100%;
+    }
+    .card h2 { margin-bottom: 8px; }
+    .card p { opacity: 0.85; margin-bottom: 14px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div>Ball: <span id="score">0</span></div>
+    <div>Rekord: <span id="best">0</span></div>
+  </div>
+  <canvas id="game" width="360" height="540"></canvas>
+  <div class="controls">
+    <button id="leftBtn">⬅️ Chap</button>
+    <button id="rightBtn">O‘ng ➡️</button>
+  </div>
+
+  <div class="overlay" id="overlay">
+    <div class="card">
+      <h2 id="title">🏎️ Poyga Mashinalari</h2>
+      <p id="desc">Mashinalardan qoching va ball yig‘ing. Chap/o‘ng tugma yoki ekranni bosish orqali boshqaring.</p>
+      <button id="startBtn">Boshlash</button>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+    const overlay = document.getElementById("overlay");
+    const titleEl = document.getElementById("title");
+    const descEl = document.getElementById("desc");
+    const startBtn = document.getElementById("startBtn");
+
+    const lanes = [60, 180, 300];
+    let playerLane = 1;
+    let enemies = [];
+    let score = 0;
+    let best = Number(localStorage.getItem("race_best") || 0);
+    let speed = 4.5;
+    let frame = 0;
+    let running = false;
+    let roadOffset = 0;
+
+    bestEl.textContent = best;
+
+    function resetGame() {
+      playerLane = 1;
+      enemies = [];
+      score = 0;
+      speed = 4.5;
+      frame = 0;
+      running = true;
+      scoreEl.textContent = 0;
+      overlay.style.display = "none";
+      requestAnimationFrame(loop);
+    }
+
+    function moveLeft() {
+      if (!running) return;
+      playerLane = Math.max(0, playerLane - 1);
+    }
+
+    function moveRight() {
+      if (!running) return;
+      playerLane = Math.min(2, playerLane + 1);
+    }
+
+    document.getElementById("leftBtn").addEventListener("pointerdown", moveLeft);
+    document.getElementById("rightBtn").addEventListener("pointerdown", moveRight);
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") moveLeft();
+      if (e.key === "ArrowRight") moveRight();
+    });
+    canvas.addEventListener("pointerdown", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      if (x < rect.width / 2) moveLeft();
+      else moveRight();
+    });
+
+    function drawCar(x, y, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(x - 24, y - 42, 48, 84, 
