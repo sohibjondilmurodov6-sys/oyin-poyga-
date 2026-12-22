@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Poyga Mashinalari</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+    body{background:#10131a;color:#fff;font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:12px;gap:10px;overflow:hidden}
+    .top{width:100%;max-width:420px;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:14px;gap:6px}
+    .top a{color:#38bdf8;text-decoration:none}
+    .withdraw-btn{padding:6px 10px;border:0;border-radius:8px;background:#16a34a;color:#fff;font-size:12px;font-weight:700;cursor:pointer}
+    .wrap{position:relative;width:100%;max-width:420px;aspect-ratio:3/4;border-radius:16px;overflow:hidden;border:2px solid #263042;background:#181d27}
+    canvas{width:100%;height:100%;display:block}
+    .overlay,.modal{position:absolute;inset:0;background:rgba(10,13,20,.86);display:flex;align-items:center;justify-content:center;padding:18px;text-align:center;z-index:5}
+    .modal{display:none;z-index:10}
+    .card{background:#1e293b;border:1px solid #334155;border-radius:16px;padding:22px;width:100%;max-width:320px}
+    .card h2{font-size:20px;margin-bottom:8px}
+    .card p{font-size:14px;color:#cbd5e1;margin-bottom:14px;line-height:1.45}
+    .balance-box{background:#0f172a;border:1px solid #334155;border-radius:12px;padding:12px;margin-bottom:12px}
+    .balance-box strong{display:block;font-size:22px;color:#4ade80;margin-top:4px}
+    .limit-note{font-size:12px;color:#fbbf24;margin-bottom:14px;font-weight:600}
+    .btn{width:100%;padding:13px;border:0;border-radius:12px;background:#2563eb;color:#fff;font-size:15px;font-weight:700;cursor:pointer}
+    .btn.secondary{background:#334155;margin-top:8px}
+    .controls{width:100%;max-width:420px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .ctrl{padding:15px;border:0;border-radius:12px;background:#1e293b;color:#fff;font-size:16px;font-weight:700;cursor:pointer;user-select:none}
+    .ctrl:active{background:#334155}
+  </style>
+</head>
+<body>
+  <div class="top">
+    <a href="./index.html">← Menyu</a>
+    <div>Ball: <span id="score">0</span></div>
+    <div>Tezlik: <span id="lvl">1.0x</span></div>
+    <button class="withdraw-btn" id="withdrawBtn" type="button">Pul yechish</button>
+  </div>
+
+  <div class="wrap">
+    <canvas id="game" width="360" height="480"></canvas>
+
+    <div class="overlay" id="overlay">
+      <div class="card">
+        <h2 id="title">🏎️ Poyga Mashinalari</h2>
+        <p id="desc">Sekin boshlanadi, lekin asta-sekin tezlashib qiyinlashadi. Mashinalardan qoching!</p>
+        <button class="btn" id="startBtn" type="button">Boshlash</button>
+      </div>
+    </div>
+
+    <div class="modal" id="withdrawModal">
+      <div class="card">
+        <h2>💳 Pul yechish</h2>
+        <div class="balance-box">
+          <span>To'plangan ballingiz</span>
+          <strong id="modalBalance">0</strong>
+        </div>
+        <div class="limit-note">Maksimal miqdor pul yechish 550 uzs</div>
+        <button class="btn" id="confirmWithdrawBtn" type="button">So'rov yuborish</button>
+        <button class="btn secondary" id="closeModalBtn" type="button">Yopish</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="ctrl" id="leftBtn" type="button">← Chap</button>
+    <button class="ctrl" id="rightBtn" type="button">O'ng →</button>
+  </div>
+
+  <script>
+    try { if (window.Telegram && Telegram.WebApp) { Telegram.WebApp.ready(); Telegram.WebApp.expand(); } } catch (e) {}
+
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const lvlEl = document.getElementById('lvl');
+    const overlay = document.getElementById('overlay');
+    const titleEl = document.getElementById('title');
+    const descEl = document.getElementById('desc');
+    const startBtn = document.getElementById('startBtn');
+    const leftBtn = document.getElementById('leftBtn');
+    const rightBtn = document.getElementById('rightBtn');
+
+    const withdrawBtn = document.getElementById('withdrawBtn');
+    const withdrawModal = document.getElementById('withdrawModal');
+    const modalBalance = document.getElementById('modalBalance');
+    const confirmWithdrawBtn = document.getElementById('confirmWithdrawBtn');
+    const closeModalBtn = document.getElementById('closeModalBtn');
+
+    const lanes = [60, 180, 300];
+    let totalPoints = 0;
+    try { totalPoints = Number(localStorage.getItem('oyin_total_points') || 0); } catch (e) {}
+
+    let running = false, pausedForWithdraw = false;
+    let lane = 1, runScore = 0, speed = 2.6, stripeY = 0, enemies = [], spawnTimer = 0, rafId = null;
+
+    function syncHud() {
+      scoreEl.textContent = String(totalPoints);
+      lvlEl.textContent = (speed / 2.6).toFixed(1) + 'x';
+      modalBalance.textContent = totalPoints + ' ball';
+    }
+    syncHud();
+
+    function savePoints() {
+      try { localStorage.setItem('oyin_total_points', String(totalPoints)); } catch (e) {}
+      syncHud();
+    }
+
+    function resetGame() {
+      lane = 1;
+      runScore = 0;
+      speed = 2.6;
+      enemies = [];
+      spawnTimer = 0;
+      syncHud();
+    }
+
+    function startGame() {
+      withdrawModal.style.display = 'none';
+      pausedForWithdraw = false;
+      resetGame();
+      running = true;
+      overlay.style.display = 'none';
+      cancelAnimationFrame(rafId);
+      loop();
+    }
+
+    function gameOver() {
+      running = false;
+      cancelAnimationFrame(rafId);
+      titleEl.textContent = '💥 Halokat!';
+      descEl.textContent = 'Bu urinishda ' + runScore + ' ball qo‘shildi. Jami: ' + totalPoints + ' ball.';
+      startBtn.textContent = 'Qayta boshlash';
+      overlay.style.display = 'flex';
+    }
+
+    function drawCar(x, y, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(x - 24, y - 42, 48, 84, 10);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(x - 17, y - 24, 34, 18);
+      ctx.fillRect(x - 17, y + 10, 34, 14);
+    }
+
+    function loop() {
+      if (!running) return;
+      ctx.fillStyle = '#262d3d';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = '#15803d';
+      ctx.fillRect(0, 0, 14, canvas.height);
+      ctx.fillRect(canvas.width - 14, 0, 14, canvas.height);
+
+      stripeY = (stripeY + speed * 1.45) % 60;
+      ctx.strokeStyle = 'rgba(255,255,255,.45)';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([28, 32]);
+      ctx.lineDashOffset = -stripeY;
+      [120, 240].forEach(x => {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      });
+      ctx.setLineDash([]);
+
+      // Sekin-asta tezlashish va qiyinlashish
+      speed = Math.min(13.5, 2.6 + runScore * 0.14);
+      const spawnInterval = Math.max(15, 58 - Math.floor(runScore * 0.9));
+
+      spawnTimer++;
+      if (spawnTimer >= spawnInterval) {
+        spawnTimer = 0;
+        const colors = ['#ef4444', '#f59e0b', '#a855f7', '#06b6d4'];
+        const firstLane = Math.floor(Math.random() * 3);
+        enemies.push({ lane: firstLane, y: -60, color: colors[Math.floor(Math.random() * colors.length)] });
+
+        // 15+ balldan keyin ba'zan 2 ta qator mashina birga chiqadi
+        if (runScore >= 15 && Math.random() < Math.min(0.55, 0.15 + runScore * 0.01)) {
+          const secondLane = (firstLane + 1 + Math.floor(Math.random() * 2)) % 3;
+          enemies.push({ lane: secondLane, y: -88, color: colors[Math.floor(Math.random() * colors.length)] });
+        }
+      }
+
+      const playerX = lanes[lane];
+      const playerY = canvas.height - 72;
+      drawCar(playerX, playerY, '#3b82f6');
+
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        e.y += speed;
+        drawCar(lanes[e.lane], e.y, e.color);
+
+        if (e.lane === lane && Math.abs(e.y - playerY) < 70) {
+          gameOver();
+          return;
+        }
+        if (e.y > canvas.height + 70) {
+          enemies.splice(i, 1);
+          runScore++;
+          totalPoints++;
+          savePoints();
+        }
+      }
+      rafId = requestAnimationFrame(loop);
+    }
+
+    function moveLeft() { if (running && lane > 0) lane--; }
+    function moveRight() { if (running && lane < 2) lane++; }
+
+    withdrawBtn.addEventListener('click', () => {
+      if (running) {
+        running = false;
+        pausedForWithdraw = true;
+        cancelAnimationFrame(rafId);
+      }
+      syncHud();
+      withdrawModal.style.display = 'flex';
+    });
+
+    closeModalBtn.addEventListener('click', () => {
+      withdrawModal.style.display = 'none';
+      if (pausedForWithdraw) {
+        pausedForWithdraw = false;
+        running = true;
+        loop();
+      }
+    });
+
+    confirmWithdrawBtn.addEventListener('click', () => {
+      const amount = Math.min(totalPoints, 550);
+      if (amount <= 0) {
+        alert("Hozircha yechish uchun ball yo'q.");
+        return;
+      }
+      try {
+        if (window.Telegram && Telegram.WebApp && Telegram.WebApp.sendData) {
+          Telegram.WebApp.sendData(JSON.stringify({ action: 'withdraw', points: totalPoints, max_uzs: 550, amount }));
+        }
+      } catch (e) {}
+      alert("So'rov tayyorlandi: " + totalPoints + " ball (maksimal 550 uzs).");
+    });
+
+    startBtn.addEventListener('click', startGame);
+    leftBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); moveLeft(); });
+    rightBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); moveRight(); });
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!running) return;
+      const rect = canvas.getBoundingClientRect();
+      if (e.clientX - rect.left < rect.width / 2) moveLeft(); else moveRight();
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a') moveLeft();
+      if (e.key === 'ArrowRight' || e.key === 'd') moveRight();
+    });
+
+    ctx.fillStyle = '#262d3d';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    drawCar(lanes[1], canvas.height - 72, '#3b82f6');
+  </script>
+</body>
+</html>
